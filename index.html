@@ -186,6 +186,9 @@
         };
 
         // Falling Item (Answer)
+        // Colores de adornos navideños: Verde (#0a5c36), Rojo oscuro (#a52a2a), Dorado/Ámbar (#cc8400)
+        const itemColors = ['#0a5c36', '#a52a2a', '#cc8400']; 
+        
         class FallingItem {
             constructor(text, isCorrect) {
                 this.text = text;
@@ -193,9 +196,11 @@
                 this.x = Math.random() * (canvas.width - 50) + 25;
                 this.y = -50;
                 this.radius = 25;
-                // AJUSTE CRÍTICO: Velocidad inicial reducida para dar más tiempo de razonamiento
-                this.speed = 0.8 + Math.random() * 0.4; // Muy lento (entre 0.8 y 1.5)
-                this.color = isCorrect ? '#0a5c36' : '#cc8400'; // Verde o Dorado/Naranja
+                // Velocidad inicial reducida para dar más tiempo de razonamiento
+                this.speed = 0.8 + Math.random() * 0.4; // Muy lento (entre 0.8 y 1.2)
+                
+                // CAMBIO CLAVE: Color asignado aleatoriamente, NO basado en si es correcto.
+                this.color = itemColors[Math.floor(Math.random() * itemColors.length)]; 
             }
             draw() {
                 // Dibujar el adorno/regalo
@@ -203,7 +208,7 @@
                 ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
                 ctx.fillStyle = this.color;
                 ctx.fill();
-                ctx.strokeStyle = this.isCorrect ? 'white' : 'black';
+                ctx.strokeStyle = 'white'; // Borde blanco para todos
                 ctx.lineWidth = 2;
                 ctx.stroke();
 
