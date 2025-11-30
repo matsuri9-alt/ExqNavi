@@ -1,0 +1,575 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🎄 Atrapa el Exponente Navideño 🎁</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Inter Font -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #0b1f3a; /* Dark Blue for Night Sky */
+        }
+        #gameCanvas {
+            border: 5px solid #d9534f; /* Christmas Red Border */
+            background-color: #1a426f; /* Slightly lighter blue for game area */
+            touch-action: none; /* Prevents default mobile actions */
+        }
+        .snow {
+            color: white;
+            text-shadow: 0 0 5px #fff;
+        }
+        .correct-catch {
+            animation: pulse-green 0.5s ease-out;
+        }
+        .incorrect-catch {
+            animation: shake-red 0.5s ease-out;
+        }
+        @keyframes pulse-green {
+            0% { transform: scale(1); background-color: #10b981; } /* Green-500 */
+            50% { transform: scale(1.1); background-color: #059669; } /* Green-600 */
+            100% { transform: scale(1); background-color: #10b981; }
+        }
+        @keyframes shake-red {
+            0% { transform: translateX(0); }
+            20% { transform: translateX(-5px); background-color: #ef4444; } /* Red-500 */
+            40% { transform: translateX(5px); }
+            60% { transform: translateX(-5px); }
+            80% { transform: translateX(5px); }
+            100% { transform: translateX(0); background-color: #ef4444; }
+        }
+        /* Custom font for math/exponents */
+        .math-font {
+            font-family: monospace;
+            font-size: 1.5rem;
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body class="p-4 sm:p-8 flex flex-col items-center justify-center min-h-screen text-white">
+
+    <!-- Game Title and Instructions -->
+    <div id="header" class="w-full max-w-2xl mb-6 text-center">
+        <h1 class="text-4xl sm:text-5xl font-extrabold text-[#fee2e2] leading-tight drop-shadow-lg">
+            🎁 Atrapa el Regalo Exponencial 🎅
+        </h1>
+        <p class="mt-2 text-lg text-gray-300">
+            Hola alumno de 3"B" ¡Ayuda a Santa a atrapar el regalo con la respuesta correcta! Practica las Leyes de los Exponentes.
+        </p>
+    </div>
+
+    <!-- Game Status and Controls -->
+    <div class="w-full max-w-2xl flex justify-between p-3 bg-[#a52a2a] rounded-t-xl shadow-xl">
+        <div id="scoreDisplay" class="text-xl font-bold text-yellow-300">Puntaje: 0</div>
+        <div id="lifeDisplay" class="text-xl font-bold text-red-300">Vidas: ❤️❤️❤️</div>
+    </div>
+
+    <!-- Game Canvas -->
+    <canvas id="gameCanvas" width="600" height="400" class="w-full max-w-2xl shadow-2xl"></canvas>
+
+    <!-- Problem Display Area (Below Canvas) -->
+    <div id="problemArea" class="w-full max-w-2xl p-4 bg-[#0a5c36] rounded-b-xl text-center shadow-xl">
+        <h2 class="text-2xl font-bold text-white mb-2">Problema:</h2>
+        <div id="currentProblem" class="math-font text-3xl p-3 bg-white text-green-800 rounded-lg inline-block min-w-[200px]">
+            Cargando...
+        </div>
+    </div>
+
+    <!-- Mobile Controls -->
+    <div id="mobileControls" class="w-full max-w-2xl mt-6 flex justify-around sm:hidden">
+        <button id="leftButton" class="p-4 bg-red-600 hover:bg-red-700 text-white font-bold rounded-full shadow-lg active:scale-95 transition-transform" style="width: 120px;">
+            &#9664; Izquierda
+        </button>
+        <button id="rightButton" class="p-4 bg-green-600 hover:bg-green-700 text-white font-bold rounded-full shadow-lg active:scale-95 transition-transform" style="width: 120px;">
+            Derecha &#9654;
+        </button>
+    </div>
+
+    <!-- Game Over Modal -->
+    <div id="gameOverModal" class="hidden fixed inset-0 bg-black bg-opacity-70 flex items-center justify-center z-50">
+        <div id="modalContent" class="bg-white p-8 rounded-xl text-center shadow-2xl max-w-sm w-11/12 text-gray-800">
+            <h3 class="text-4xl font-extrabold mb-4 text-red-600">¡Juego Terminado!</h3>
+            <p class="text-xl mb-4">Tu puntaje final es: <span id="finalScore" class="font-bold text-green-700">0</span></p>
+            <p class="mb-6">¡No te rindas! Los exponentes requieren práctica. ¡Inténtalo de nuevo!</p>
+            <button id="restartButton" class="px-6 py-3 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-lg shadow-md transition-colors">
+                Reiniciar Juego
+            </button>
+        </div>
+    </div>
+
+    <script type="module">
+        // ====================================================================
+        // FIREBASE SETUP (Mandatory for Canvas environment, even if unused)
+        // ====================================================================
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        import { setLogLevel } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        
+        setLogLevel('Debug');
+        
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : {};
+        const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+
+        let db, auth, userId;
+
+        async function initFirebase() {
+            try {
+                const app = initializeApp(firebaseConfig);
+                db = getFirestore(app);
+                auth = getAuth(app);
+
+                if (initialAuthToken) {
+                    await signInWithCustomToken(auth, initialAuthToken);
+                } else {
+                    await signInAnonymously(auth);
+                }
+                
+                userId = auth.currentUser?.uid || crypto.randomUUID();
+                console.log("Firebase initialized and authenticated. User ID:", userId);
+
+            } catch (error) {
+                console.error("Error during Firebase initialization or authentication:", error);
+            }
+        }
+        
+        initFirebase();
+        
+        // ====================================================================
+        // JUEGO DE EXPONENTES - LÓGICA
+        // ====================================================================
+
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const scoreDisplay = document.getElementById('scoreDisplay');
+        const lifeDisplay = document.getElementById('lifeDisplay');
+        const currentProblemElement = document.getElementById('currentProblem');
+        const gameOverModal = document.getElementById('gameOverModal');
+        const finalScoreElement = document.getElementById('finalScore');
+        const restartButton = document.getElementById('restartButton');
+        // const gameContainer = document.getElementById('gameCanvas').parentElement; // Not strictly needed
+
+        let score = 0;
+        let lives = 3;
+        let gameLoopId;
+        let isGameOver = false;
+
+        // Player (Santa's Sleigh/Catcher)
+        const player = {
+            x: canvas.width / 2 - 40,
+            y: canvas.height - 30,
+            width: 80,
+            height: 20,
+            speed: 15, // Mantenido para permitir buena maniobrabilidad
+            draw: function() {
+                // Dibujar el trineo de Santa (rectángulo rojo y blanco)
+                ctx.fillStyle = '#d9534f'; // Rojo navideño
+                ctx.fillRect(this.x, this.y, this.width, this.height);
+                ctx.fillStyle = 'white';
+                ctx.fillRect(this.x, this.y, this.width, 5); // Borde superior blanco
+                ctx.font = "18px Inter";
+                ctx.fillStyle = 'white';
+                ctx.textAlign = 'center';
+                ctx.fillText("🎅", this.x + this.width / 2, this.y + 16);
+            },
+            move: function(direction) {
+                if (isGameOver) return;
+                this.x += direction * this.speed;
+                // Clamp position to canvas bounds
+                if (this.x < 0) this.x = 0;
+                if (this.x + this.width > canvas.width) this.x = canvas.width - this.width;
+            }
+        };
+
+        // Falling Item (Answer)
+        class FallingItem {
+            constructor(text, isCorrect) {
+                this.text = text;
+                this.isCorrect = isCorrect;
+                this.x = Math.random() * (canvas.width - 50) + 25;
+                this.y = -50;
+                this.radius = 25;
+                // AJUSTE CRÍTICO: Velocidad inicial reducida para dar más tiempo de razonamiento
+                this.speed = 0.8 + Math.random() * 0.4; // Muy lento (entre 0.8 y 1.5)
+                this.color = isCorrect ? '#0a5c36' : '#cc8400'; // Verde o Dorado/Naranja
+            }
+            draw() {
+                // Dibujar el adorno/regalo
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+                ctx.fillStyle = this.color;
+                ctx.fill();
+                ctx.strokeStyle = this.isCorrect ? 'white' : 'black';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+
+                // Dibujar el texto del exponente
+                ctx.font = "18px monospace";
+                ctx.fillStyle = 'white';
+                ctx.textAlign = 'center';
+                // Adjust position to center math expression
+                ctx.fillText(this.text, this.x, this.y + 7);
+            }
+            update() {
+                this.y += this.speed;
+            }
+        }
+
+        let fallingItems = [];
+        let currentProblem = null;
+        let keys = {};
+        let spawnRate = 180; // Tasa de aparición ligeramente aumentada a 180 frames (3 segundos a 60FPS)
+        let frameCount = 0;
+
+        // --- Generator Functions ---
+
+        // Generates a random exponent problem and its correct solution
+        function generateProblem() {
+            // Base can be a simple variable or number
+            const base = ['x', 'y', 'z'][Math.floor(Math.random() * 3)];
+            const type = Math.floor(Math.random() * 3); // 0: Product, 1: Quotient, 2: Power of a Power
+
+            let a, b, problemText, correctAnswer;
+
+            switch (type) {
+                case 0: // Product of Powers: x^a * x^b = x^(a+b)
+                    a = Math.floor(Math.random() * 4) + 2; // 2 to 5
+                    b = Math.floor(Math.random() * 3) + 1; // 1 to 3
+                    problemText = `${base}^${a} ⋅ ${base}^${b}`;
+                    correctAnswer = `${base}^${a + b}`;
+                    break;
+                case 1: // Quotient of Powers: x^a / x^b = x^(a-b)
+                    b = Math.floor(Math.random() * 3) + 1; // 1 to 3
+                    a = Math.floor(Math.random() * 4) + b + 1; // a > b
+                    problemText = `${base}^${a} / ${base}^${b}`;
+                    correctAnswer = `${base}^${a - b}`;
+                    break;
+                case 2: // Power of a Power: (x^a)^b = x^(a*b)
+                    a = Math.floor(Math.random() * 3) + 2; // 2 to 4
+                    b = Math.floor(Math.random() * 2) + 2; // 2 to 3
+                    problemText = `(${base}^${a})^${b}`;
+                    correctAnswer = `${base}^${a * b}`;
+                    break;
+            }
+
+            // Create distractors (wrong answers)
+            const distractors = new Set();
+            while (distractors.size < 3) {
+                // Generate a wrong power based on the operation type, ensuring it's not the correct answer
+                let wrongAnswer;
+
+                if (type === 0) { // Product: often confuse addition and multiplication
+                    wrongAnswer = `${base}^${a * b}`;
+                    if (wrongAnswer === correctAnswer) wrongAnswer = `${base}^${(a * b) + 1}`;
+                } else if (type === 1) { // Quotient: often confuse subtraction and addition
+                    wrongAnswer = `${base}^${a + b}`;
+                } else if (type === 2) { // Power of Power: often confuse multiplication and addition
+                    wrongAnswer = `${base}^${a + b}`;
+                }
+                
+                if (wrongAnswer !== correctAnswer) {
+                    if (distractors.size === 2) {
+                        // Ensure one distractor uses a wrong base
+                        wrongAnswer = `${['y','z'].find(b => b !== base)}^${(type === 0 ? a + b : type === 1 ? a - b : a * b)}`;
+                        if(wrongAnswer.includes('undefined')) {
+                           wrongAnswer = `${['y','z'].find(b => b !== base)}^${a}`; // Fallback if find fails
+                        }
+                    } else if (distractors.size === 1 && wrongAnswer === Array.from(distractors)[0]) {
+                        // Simple exponent off by one
+                        let exp = parseInt(wrongAnswer.split('^')[1])
+                        wrongAnswer = `${base}^${exp + 1}`
+                    }
+                    
+                    if (wrongAnswer !== correctAnswer) {
+                        distractors.add(wrongAnswer);
+                    }
+                }
+            }
+
+            const options = Array.from(distractors);
+            options.push(correctAnswer);
+
+            // Shuffle the options
+            for (let i = options.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [options[i], options[j]] = [options[j], options[i]];
+            }
+
+            return {
+                problemText: problemText,
+                options: options,
+                correctAnswer: correctAnswer
+            };
+        }
+        
+        // **NEW FUNCTION:** Sets the next problem and updates the display
+        function setNextProblem() {
+            currentProblem = generateProblem();
+            // Replace division symbol for better display
+            currentProblemElement.innerHTML = currentProblem.problemText.replace(/\//g, '÷');
+        }
+
+
+        // --- Game Update Logic ---
+
+        function updateScore() {
+            scoreDisplay.textContent = `Puntaje: ${score}`;
+        }
+
+        function updateLives() {
+            lifeDisplay.textContent = `Vidas: ${'❤️'.repeat(lives)}${'🤍'.repeat(3 - lives)}`;
+            if (lives <= 0) {
+                endGame();
+            }
+        }
+
+        // **MODIFIED FUNCTION:** Now only spawns the items for the current problem (currentProblem)
+        function spawnItems() {
+            if (!currentProblem || fallingItems.length > 0) return;
+
+            // Spawn all options at once, but with slight x/y offsets
+            currentProblem.options.forEach((option, index) => {
+                const isCorrect = option === currentProblem.correctAnswer;
+                const item = new FallingItem(option, isCorrect);
+                // Spread items horizontally
+                item.x = (canvas.width / currentProblem.options.length) * (index + 0.5) + (Math.random() * 20 - 10);
+                // Stagger starting height
+                item.y = -50 - (index * 30);
+                fallingItems.push(item);
+            });
+            // CRITICAL FIX: The logic to generate the next problem was REMOVED from here.
+        }
+
+        function checkCollisions() {
+            // Collision detection for each falling item
+            for (let i = fallingItems.length - 1; i >= 0; i--) {
+                const item = fallingItems[i];
+
+                // 1. Check if the item was missed (fell off the bottom)
+                if (item.y - item.radius > canvas.height) {
+                    if (item.isCorrect) {
+                        // Missed the correct one = Penalty!
+                        loseLife();
+                        showFeedback('¡Fallaste el correcto! -1 Vida', '#ef4444'); // Red-500
+                        
+                        // FIX: Clear falling items and set a new problem immediately
+                        fallingItems = []; 
+                        setNextProblem(); 
+                        frameCount = 0; // Reset timer for next spawn
+                        return; // FIX: Stop the loop immediately after state reset
+                    }
+                    fallingItems.splice(i, 1);
+                    continue;
+                }
+
+                // 2. Check collision with the player (simple box collision)
+                const collision = (
+                    item.x + item.radius > player.x &&
+                    item.x - item.radius < player.x + player.width &&
+                    item.y + item.radius > player.y &&
+                    item.y - item.radius < player.y + player.height
+                );
+
+                if (collision) {
+                    if (item.isCorrect) {
+                        score += 10;
+                        showFeedback('¡Correcto! +10 Puntos 🌟', '#10b981'); // Green-500
+                        // FIX: Clear all other falling items and advance round
+                        fallingItems = []; 
+                        setNextProblem(); // Advance to the next problem
+                        frameCount = 0; // Reset spawn timer for the new problem
+                        updateScore();
+                        return; // FIX: Stop the loop immediately after state reset
+                    } else {
+                        loseLife();
+                        showFeedback('¡Incorrecto! -1 Vida 🛑', '#ef4444'); // Red-500
+                        fallingItems.splice(i, 1); // Remove incorrect item
+                        updateScore();
+                        continue; // Continue loop for other items
+                    }
+                }
+            }
+        }
+        
+        // Visual feedback mechanism
+        function showFeedback(message, color) {
+            const feedbackElement = document.createElement('div');
+            feedbackElement.textContent = message;
+            feedbackElement.className = `fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 p-4 rounded-xl text-3xl font-extrabold text-white shadow-2xl z-50 transition-opacity duration-1000`;
+            feedbackElement.style.backgroundColor = color;
+            
+            document.body.appendChild(feedbackElement);
+
+            // Animate fade out and remove
+            setTimeout(() => {
+                feedbackElement.style.opacity = '0';
+            }, 500);
+            setTimeout(() => {
+                feedbackElement.remove();
+            }, 1500);
+            
+            // Highlight the player area briefly
+            const container = document.getElementById('problemArea');
+            container.classList.add(color === '#10b981' ? 'correct-catch' : 'incorrect-catch');
+            setTimeout(() => {
+                container.classList.remove('correct-catch', 'incorrect-catch');
+            }, 500);
+        }
+        
+        function loseLife() {
+            lives--;
+            updateLives();
+        }
+
+        // --- Game Loop and Setup ---
+
+        function drawSnow() {
+            // Draw a few static stars/snowflakes for atmosphere
+            ctx.fillStyle = 'white';
+            ctx.font = "14px Inter";
+            ctx.fillText("⭐", 50, 50);
+            ctx.fillText("❄️", canvas.width - 50, 80);
+            ctx.fillText("🌟", 200, 20);
+        }
+        
+        function draw() {
+            // Clear canvas
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.fillStyle = '#1a426f';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            drawSnow();
+            player.draw();
+            fallingItems.forEach(item => item.draw());
+        }
+
+        function gameLoop() {
+            if (isGameOver) {
+                cancelAnimationFrame(gameLoopId);
+                return;
+            }
+
+            // 1. Update logic
+            fallingItems.forEach(item => item.update());
+            
+            // Player movement via keyboard/keys object
+            if (keys['ArrowLeft']) player.move(-1);
+            if (keys['ArrowRight']) player.move(1);
+
+            checkCollisions();
+
+            // 2. Spawn items
+            frameCount++;
+            // FIX: Only spawn new items if no items are currently falling (round is over) AND spawn rate is met
+            if (fallingItems.length === 0 && frameCount >= spawnRate) {
+                spawnItems();
+                frameCount = 0;
+            }
+            
+            // Increase difficulty slightly over time
+            // Velocidad de caída se incrementa más sutilmente
+            if (score > 0 && score % 100 === 0) {
+                player.speed = Math.min(25, player.speed + 0.5); // Player speed increase
+                spawnRate = Math.max(120, spawnRate - 10); // Reducir la pausa entre rondas
+                // Aumentar la velocidad de caída de los ítems en el futuro, aunque la inicial es lenta.
+                // Esto se maneja dinámicamente en la clase FallingItem si lo necesitas.
+            }
+
+
+            // 3. Drawing
+            draw();
+
+            gameLoopId = requestAnimationFrame(gameLoop);
+        }
+
+        function startGame() {
+            if (gameLoopId) cancelAnimationFrame(gameLoopId);
+            
+            score = 0;
+            lives = 3;
+            fallingItems = [];
+            isGameOver = false;
+            frameCount = 0;
+            
+            // Set initial problem (now uses the dedicated function)
+            setNextProblem();
+
+            updateScore();
+            updateLives();
+            gameOverModal.classList.add('hidden');
+            
+            // Center player
+            player.x = canvas.width / 2 - player.width / 2;
+
+            gameLoop();
+        }
+
+        function endGame() {
+            isGameOver = true;
+            cancelAnimationFrame(gameLoopId);
+            finalScoreElement.textContent = score;
+            gameOverModal.classList.remove('hidden');
+        }
+        
+        // --- Event Listeners ---
+
+        // Keyboard Controls
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+                e.preventDefault(); // Prevent scrolling
+                keys[e.key] = true;
+            }
+        });
+        document.addEventListener('keyup', (e) => {
+             if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+                keys[e.key] = false;
+            }
+        });
+
+        // Mobile Button Controls (Press and Hold)
+        const leftButton = document.getElementById('leftButton');
+        const rightButton = document.getElementById('rightButton');
+
+        leftButton.addEventListener('touchstart', (e) => { e.preventDefault(); keys['ArrowLeft'] = true; }, { passive: false });
+        leftButton.addEventListener('touchend', () => { keys['ArrowLeft'] = false; });
+        leftButton.addEventListener('mousedown', () => { keys['ArrowLeft'] = true; });
+        leftButton.addEventListener('mouseup', () => { keys['ArrowLeft'] = false; });
+        
+        rightButton.addEventListener('touchstart', (e) => { e.preventDefault(); keys['ArrowRight'] = true; }, { passive: false });
+        rightButton.addEventListener('touchend', () => { keys['ArrowRight'] = false; });
+        rightButton.addEventListener('mousedown', () => { keys['ArrowRight'] = true; });
+        rightButton.addEventListener('mouseup', () => { keys['ArrowRight'] = false; });
+
+        // Restart button
+        restartButton.addEventListener('click', startGame);
+
+        // Responsive Canvas Resize
+        function resizeCanvas() {
+            const container = canvas.parentElement;
+            // Set the canvas display size based on the container width
+            // And limit the height for a good aspect ratio
+            const containerWidth = container.clientWidth;
+            canvas.width = Math.min(600, containerWidth); // Max 600px width
+            canvas.height = Math.min(400, containerWidth * (400/600)); // Maintain aspect ratio
+            player.y = canvas.height - 30; // Reset player position
+            
+            // Update player width responsively
+            player.width = Math.min(80, canvas.width / 8); 
+            player.x = canvas.width / 2 - player.width / 2;
+        }
+
+        window.addEventListener('resize', resizeCanvas);
+        
+        // Start the game on window load
+        window.onload = function () {
+            resizeCanvas();
+            startGame();
+        }
+
+    </script>
+</body>
+</html>
